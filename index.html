@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تسيير المخزن — مركز التكوين المهني والتمهين</title>
+<style>
+:root{--g:#0b5d3b;--g2:#0f7a4e;--bg:#f3f5f4;--card:#fff;--tx:#17211d;--mu:#62706a;--bd:#dce3e0;--red:#b3261e;--amb:#8a5a00}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;background:var(--bg);color:var(--tx);font-size:14px;line-height:1.6}
+header{background:var(--g);color:#fff;padding:10px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{margin:0;font-size:18px}header small{opacity:.85;display:block}
+.wrap{display:flex;min-height:calc(100vh - 64px)}
+nav{width:215px;background:var(--card);border-left:1px solid var(--bd);padding:8px;flex:none}
+nav button{display:block;width:100%;text-align:right;background:none;border:0;padding:9px 12px;border-radius:7px;cursor:pointer;font:inherit;color:var(--tx)}
+nav button:hover{background:#e8f1ed}nav button.on{background:var(--g);color:#fff}
+main{flex:1;padding:18px;min-width:0}
+h2{margin:0 0 12px;font-size:19px;color:var(--g)}h3{font-size:15px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-top:3px solid var(--g2);border-radius:10px;padding:12px}
+.kpi b{display:block;font-size:22px}.kpi span{color:var(--mu)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+label{display:block;font-size:12px;color:var(--mu)}
+input,select,textarea{width:100%;font:inherit;padding:7px 9px;border:1px solid var(--bd);border-radius:7px;background:#fff;color:var(--tx)}
+.btn{background:var(--g2);color:#fff;border:0;border-radius:7px;padding:8px 14px;cursor:pointer;font:inherit}
+.btn.sec{background:#e6ece9;color:var(--tx)}.btn.red{background:var(--red)}.btn.sm{padding:3px 9px;font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{border:1px solid var(--bd);padding:6px 8px;text-align:right;vertical-align:top}
+th{background:#eaf1ee;font-size:12.5px}
+.tag{display:inline-block;padding:0 8px;border-radius:20px;font-size:12px;background:#e6f2ec;color:var(--g)}
+.tag.r{background:#fdecea;color:var(--red)}.tag.a{background:#fff3d6;color:var(--amb)}
+.note{background:#fff8e6;border:1px solid #f0d999;border-radius:8px;padding:9px 12px;margin-bottom:12px}
+.mu{color:var(--mu)}.off{text-decoration:line-through;color:var(--mu)}
+#toast{position:fixed;bottom:18px;left:18px;max-width:420px;padding:11px 16px;border-radius:8px;color:#fff;display:none;z-index:9}
+#print{display:none}
+@media(max-width:760px){.wrap{display:block}nav{width:auto;display:flex;overflow-x:auto;border:0;border-bottom:1px solid var(--bd)}nav button{width:auto;white-space:nowrap}main{padding:12px}}
+@media print{
+ header,.wrap,#toast{display:none!important}body{background:#fff;font-size:12px}
+ #print{display:block}#print th{background:#eee;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ #print th,#print td{border-color:#000}thead{display:table-header-group}tr{page-break-inside:avoid}
+}
+@page{size:A4;margin:12mm}
+.ph{text-align:center;font-weight:700}.pm{display:flex;justify-content:space-between;gap:20px;margin:10px 0}
+.pt{text-align:center;font-size:18px;margin:14px 0;border:2px solid #000;padding:5px}
+.sign{display:flex;justify-content:space-between;gap:12px;margin-top:28px;text-align:center;page-break-inside:avoid}.sign div{flex:1;min-height:90px}
+</style>
+</head>
+<body>
+<header><div><h1>📦 نظام تسيير المخزن والجرد <span class="tag a" style="font-size:12px;vertical-align:middle">نسخة تجريبية</span></h1><small id="hsub"></small><small>هذه النسخة لا تزال قيد التجربة — تطوير: مهدي</small></div>
+<div><button class="btn sec" onclick="backup()">💾 نسخة احتياطية</button></div></header>
+<div class="wrap"><nav id="nav"></nav><main id="main"></main></div>
+<div id="print"></div><div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const KEY='cfpa_store_v1';
+const blank=()=>({v:1,set:{ministry:'وزارة التكوين والتعليم المهنيين',wilaya:'',center:'',director:'',finance:'',keeper:'',threshold:3000},items:[],suppliers:[],services:[],vouchers:[],units:[],counts:[],seq:{},log:[],lastBackup:''});
+let S=blank(), storageOK=true;
+try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(blank(),JSON.parse(r));}catch(e){storageOK=false}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));storageOK=true}catch(e){storageOK=false;toast('تعذّر الحفظ في المتصفح! خذ نسخة احتياطية الآن.',1)}};
+const audit=t=>S.log.push({at:new Date().toISOString(),t});
+
+/* ---------- أدوات ---------- */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const val=id=>($('#'+id)?.value||'').trim();
+const r2=n=>Math.round((n+Number.EPSILON)*100)/100, r3=n=>Math.round(n*1000)/1000;
+const money=n=>r2(n||0).toLocaleString('fr-DZ',{minimumFractionDigits:2,maximumFractionDigits:2});
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const byId=(a,id)=>a.find(x=>x.id===id);
+function nextNo(p,date){const y=date.slice(0,4),k=p+y;S.seq[k]=(S.seq[k]||0)+1;return p+'-'+String(S.seq[k]).padStart(4,'0')+'/'+y}
+function toast(m,err){const t=$('#toast');t.textContent=m;t.style.background=err?'#b3261e':'#0b5d3b';t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',err?6000:3000)}
+const opt=(list,sel,ph)=>(ph?`<option value="">${ph}</option>`:'')+list.map(([v,l])=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(l)}</option>`).join('');
+const fld=(id,l,type='text',v='',extra='')=>`<div><label for="${id}">${l}</label><input id="${id}" type="${type}" value="${esc(v)}" ${extra}></div>`;
+const sel=(id,l,html,extra='')=>`<div><label for="${id}">${l}</label><select id="${id}" ${extra}>${html}</select></div>`;
+const table=(h,rows)=>`<div class="tw"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${h.length}" class="mu">لا توجد بيانات</td></tr>`}</tbody></table></div>`;
+
+const NATURE={cons:'يُستهلك بالاستعمال الأول',dur:'لا يُستهلك بالاستعمال الأول',book:'كتب ومؤلفات'};
+const ENTRY_T={buy:'شراء',gift:'هبة',transfer:'تحويل من مؤسسة',back:'إرجاع من مصلحة',adj:'تسوية جرد (زيادة)'};
+const CATS=['لوازم المكتب','مواد التنظيف والنظافة','مواد أولية للورشات','قطع الغيار','عتاد بيداغوجي','عتاد الإعلام الآلي','أثاث','أدوات وعتاد الورشات','لوازم الوقاية والأمن','مواد غذائية','وقود وزيوت','كتب','أخرى'];
+const STORE='المخزن';
+
+/* ---------- محرك المخزون: الرصيد يُحسب دائماً من سجل الحركات (التكلفة الوسطية المرجحة) ---------- */
+function ledger(vouchers=S.vouchers){
+  const st={},cards={};let bad=null;
+  for(const v of vouchers){ if(v.cancel)continue;
+    for(const l of v.lines){
+      const s=st[l.item]||(st[l.item]={q:0,val:0,pmp:0});
+      const isIn=v.kind==='in'; let price;
+      if(isIn){price=l.price;s.q=r3(s.q+l.qty);s.val+=l.qty*price}
+      else{price=s.pmp;s.q=r3(s.q-l.qty);s.val-=l.qty*price}
+      if(s.q<0&&!bad)bad=l.item;
+      if(s.q<=0){s.val=0}else s.pmp=s.val/s.q;
+      (cards[l.item]=cards[l.item]||[]).push({v,date:v.date,qin:isIn?l.qty:0,qout:isIn?0:l.qty,price,bal:s.q,balVal:s.val});
+    }
+  }
+  return {st,cards,bad};
+}
+const stockOf=(id,L=ledger())=>L.st[id]||{q:0,val:0,pmp:0};
+const last=u=>u.hist[u.hist.length-1];
+const unitsInStore=item=>S.units.filter(u=>u.item===item&&last(u).status==='ok'&&last(u).loc===STORE);
+function checkDate(d){
+  if(!d)return 'أدخل التاريخ';
+  if(d>today())return 'لا يمكن التسجيل بتاريخ مستقبلي';
+  const m=S.vouchers.reduce((a,v)=>v.date>a?v.date:a,'');
+  if(d<m)return 'التسجيل يتم حسب التسلسل الزمني: آخر حركة بتاريخ '+m;
+  return '';
+}
+function netIssued(item,service){return r3(S.vouchers.filter(v=>!v.cancel&&v.service===service).reduce((a,v)=>a+v.lines.filter(l=>l.item===item).reduce((b,l)=>b+(v.kind==='out'&&!v.adj&&!v.strike?l.qty:(v.type==='back'?-l.qty:0)),0),0))}
+
+/* يسجل وصل دخول أو خروج مع التحقق. يعيد {err} أو {v} */
+function postVoucher(d){
+  const e=checkDate(d.date);if(e)return{err:e};
+  if(!d.lines.length)return{err:'أضف سطراً واحداً على الأقل'};
+  const L=ledger(),need={};
+  for(const l of d.lines){
+    const it=byId(S.items,l.item);if(!it)return{err:'اختر المادة في كل سطر'};
+    if(!(l.qty>0))return{err:'الكمية يجب أن تكون أكبر من صفر: '+it.name};
+    if(it.nature!=='cons'&&!Number.isInteger(l.qty))return{err:'العتاد والكتب تُسجّل بعدد صحيح: '+it.name};
+    if(d.kind==='in'){
+      if(d.type==='back'){l.price=r2(stockOf(l.item,L).pmp||l.price||0)}
+      if(!(l.price>0))return{err:'أدخل سعر الوحدة (أو القيمة التقديرية): '+it.name};
+    }
+    need[l.item]=r3((need[l.item]||0)+l.qty);
+  }
+  for(const id in need){
+    const name=byId(S.items,id).name;
+    if(d.kind==='out'&&need[id]>stockOf(id,L).q)return{err:`العدد غير كافٍ: ${name} (المتوفر ${stockOf(id,L).q})`};
+    if(d.type==='back'&&need[id]>netIssued(id,d.service))return{err:`الكمية المرجعة تفوق المسلّمة لهذه المصلحة: ${name} (${netIssued(id,d.service)})`};
+  }
+  if(d.kind==='in'&&['buy','gift','transfer'].includes(d.type)&&!d.supplier)return{err:'حدد المورد أو الجهة المصدر'};
+  if(d.kind==='in'&&d.type==='buy'&&!d.ref)return{err:'أدخل مراجع الفاتورة / سند الطلب'};
+  if((d.kind==='out'&&!d.adj&&!d.strike)||d.type==='back'){if(!d.service)return{err:'حدد المصلحة / الورشة'}}
+  if(d.kind==='out'&&!d.adj&&!d.strike&&!d.receiver)return{err:'أدخل اسم المستلم'};
+  const v=Object.assign({id:uid(),no:nextNo(d.kind==='in'?'و.د':'و.خ',d.date),cancel:null},d);
+  if(!v.strike){
+    const taken=new Set();
+    for(const l of v.lines){
+      const it=byId(S.items,l.item); l.unitIds=[];
+      if(v.kind==='out')l.price=r2(stockOf(l.item,L).pmp);
+      if(it.nature==='cons'||v.adj)continue;
+      if(v.kind==='out'){
+        for(const u of unitsInStore(l.item).filter(u=>!taken.has(u.id)).slice(0,l.qty)){taken.add(u.id);u.hist.push({ref:v.id,date:v.date,loc:v.service,status:'ok',note:'تسليم بموجب '+v.no});l.unitIds.push(u.id)}
+      }else if(v.type==='back'){
+        for(const u of S.units.filter(u=>u.item===l.item&&last(u).status==='ok'&&last(u).loc===v.service&&!taken.has(u.id)).slice(0,l.qty)){taken.add(u.id);u.hist.push({ref:v.id,date:v.date,loc:STORE,status:'ok',note:'إرجاع بموجب '+v.no});l.unitIds.push(u.id)}
+      }else if(it.nature==='book'||l.price>S.set.threshold){
+        /* المادة 20 و23 و24: رقم مستقل لكل وحدة */
+        for(let i=0;i<l.qty;i++){
+          const book=it.nature==='book',k=book?'BOOK':'INV';S.seq[k]=(S.seq[k]||0)+1;
+          const u={id:uid(),no:(book?'ك-':'ج-')+String(S.seq[k]).padStart(5,'0'),book,item:it.id,value:l.price,date:v.date,voucher:v.id,desc:l.desc||'',hist:[{ref:v.id,date:v.date,loc:STORE,status:'ok',note:'قيد أولي بموجب '+v.no}]};
+          S.units.push(u);l.unitIds.push(u.id);
+        }
+      }
+    }
+  }
+  S.vouchers.push(v);audit('تسجيل '+v.no);save();return{v};
+}
+function cancelVoucher(id,reason){
+  const v=byId(S.vouchers,id);if(!v||v.cancel)return'وصل غير صالح';
+  if(!reason)return'سبب الإلغاء إجباري';
+  if(v.strike)return'حركة التشطيب لا تُلغى من هنا';
+  if(ledger(S.vouchers.filter(x=>x!==v)).bad)return'لا يمكن الإلغاء: سيصبح عدد إحدى المواد سالباً (ألغ الحركات اللاحقة أولاً)';
+  const us=v.lines.flatMap(l=>l.unitIds||[]).map(i=>byId(S.units,i));
+  if(us.some(u=>last(u).ref!==v.id))return'لا يمكن الإلغاء: عتاد مجرود في هذا الوصل عرف حركة لاحقة';
+  for(const u of us){
+    if(u.voucher===v.id)u.hist.push({ref:'cancel',date:today(),loc:'—',status:'void',note:'قيد ملغى: '+reason});
+    else u.hist.pop();
+  }
+  v.cancel={date:today(),reason};audit('إلغاء '+v.no+' — '+reason);save();return'';
+}
+/* المواد 25 و26: الشطب من الجرد بمحضر، دون حذف السطر */
+function strikeUnit(id,cause,pv,date){
+  const u=byId(S.units,id);if(!u||!['ok','reform'].includes(last(u).status))return'العنصر غير قابل للشطب';
+  if(!pv)return'مرجع المحضر / المقرر إجباري';
+  const e=checkDate(date);if(e)return e;
+  const loc=last(u).loc;let ref='strike';
+  if(loc===STORE){const r=postVoucher({kind:'out',strike:true,date,ref:pv,note:'تشطيب '+u.no+' — '+cause,lines:[{item:u.item,qty:1}]});if(r.err)return r.err;r.v.lines[0].price=r2(r.v.lines[0].price||u.value);ref=r.v.id}
+  u.hist.push({ref,date,loc,status:'off',note:cause+' — '+pv});audit('تشطيب '+u.no);save();return'';
+}
+
+/* ---------- الواجهة ---------- */
+const PAGES=[['dash','🏠 لوحة التحكم'],['items','🧾 بطاقية المواد'],['parties','🤝 الموردون والمصالح'],['in','📥 وصولات الدخول'],['out','📤 وصولات الخروج'],['cards','🗂️ بطاقات المخزون'],['inv','📋 سجل الجرد'],['count','🔍 الجرد المادي (المقابلة)'],['reports','📊 التقارير'],['law','⚖️ المرجع القانوني'],['settings','⚙️ الإعدادات والحفظ']];
+let page='dash',draft=null,ui={};
+function go(p){page=p;draft=null;ui={};render()}
+function render(){
+  $('#nav').innerHTML=PAGES.map(([k,l])=>`<button class="${k===page?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+  $('#hsub').textContent=(S.set.center||'مركز التكوين المهني والتمهين — أكمل الإعدادات')+(S.set.wilaya?' — ولاية '+S.set.wilaya:'');
+  $('#main').innerHTML=(storageOK?'':'<div class="note">⚠️ المتصفح لا يسمح بالحفظ: البيانات ستضيع عند الإغلاق. افتح الملف في Chrome أو Firefox أو Edge.</div>')+V[page]();
+}
+const V={};
+const low=L=>S.items.filter(i=>i.min>0&&stockOf(i.id,L).q<=i.min);
+
+V.dash=()=>{
+  const L=ledger(),total=Object.values(L.st).reduce((a,s)=>a+s.val,0),lw=low(L);
+  const y=today().slice(0,4),annual=S.counts.some(c=>c.type==='annual'&&c.date.startsWith(y));
+  const stale=!S.lastBackup||(Date.now()-new Date(S.lastBackup))>7*864e5;
+  return `<h2>لوحة التحكم</h2>
+  ${!S.set.center?'<div class="note">ابدأ من <b>الإعدادات</b>: اسم المركز والولاية والموقّعين. ثم أضف المواد والموردين والمصالح.</div>':''}
+  ${S.vouchers.length&&stale?'<div class="note">💾 لم تأخذ نسخة احتياطية منذ أكثر من 7 أيام.</div>':''}
+  ${S.items.length&&!annual&&today().slice(5,7)>='11'?`<div class="note">📅 لم يُسجّل بعد <b>الجرد السنوي ${y}</b>. المادة 28 من المرسوم 91-455 توجب المقابلة في نهاية كل سنة.</div>`:''}
+  <div class="kpis">${[[S.items.length,'مادة في البطاقية'],[money(total)+' دج','قيمة المخزون'],[lw.length,'مواد بلغت الحد الأدنى'],[S.units.filter(u=>['ok','reform'].includes(last(u).status)).length,'عنصر مقيّد في سجلي الجرد'],[S.vouchers.filter(v=>!v.cancel).length,'حركة مسجلة — اضغط للعرض','m']].map(([a,b,m])=>m?`<button class="kpi" style="font:inherit;text-align:right;cursor:pointer;color:inherit" onclick="ui.moves=!ui.moves;render()" aria-expanded="${!!ui.moves}"><b>${a}</b><span>${ui.moves?'إخفاء الحركات':b}</span></button>`:`<div class="kpi"><b>${a}</b><span>${b}</span></div>`).join('')}</div>
+  ${ui.moves?`<div class="card"><h3>كل الحركات المسجلة</h3>${vTable(S.vouchers.slice().reverse())}</div>`:''}
+  <div class="card"><h3>تنبيهات المخزون</h3>${table(['الرمز','المادة','العدد (الكمية)','الحد الأدنى'],lw.map(i=>[esc(i.code),esc(i.name),`<span class="tag r">${stockOf(i.id,L).q}</span>`,i.min]))}</div>
+  <div class="card"><h3>آخر الحركات</h3>${vTable(S.vouchers.slice(-8).reverse())}</div>`;
+};
+
+V.items=()=>{
+  const e=byId(S.items,ui.edit)||{nature:'cons',unit:'وحدة',cat:CATS[0],min:0};
+  const used=ui.edit&&S.vouchers.some(v=>v.lines.some(l=>l.item===ui.edit));
+  const L=ledger(),q=(ui.q||'').toLowerCase();
+  return `<h2>بطاقية المواد</h2><div class="card"><h3>${ui.edit?'تعديل مادة':'مادة جديدة'}</h3><div class="grid">
+  ${fld('i_code','الرمز (تلقائي إن تُرك فارغاً)','text',e.code||'')}${fld('i_name','تعيين المادة *','text',e.name||'')}
+  ${sel('i_cat','الصنف',opt(CATS.map(c=>[c,c]),e.cat))}${sel('i_nature','طبيعة المادة *',opt(Object.entries(NATURE),e.nature),used?'disabled':'')}
+  <div id="i_invw"><label for="i_inv">رقم الجرد N° d'inventaire (يدخله المستخدم)</label><input id="i_inv" value="${esc(e.invNo||'')}"></div>
+  ${fld('i_unit','وحدة القياس','text',e.unit)}${fld('i_min','الحد الأدنى للتنبيه','number',e.min,'min="0"')}${fld('i_loc','موقع التخزين (رف / خزانة)','text',e.shelf||'')}</div>
+  <p class="mu">المستهلك بالاستعمال الأول (ورق، أغذية، مواد مخبر، وقود وزيوت) يُتابَع في المخزون فقط. أما غير المستهلك الذي يفوق سعر وحدته ${money(S.set.threshold)} دج فيُقيَّد تلقائياً في سجل الجرد. والكتب تُقيَّد في السجل الخاص.</p>
+  <div class="row"><button class="btn" onclick="saveItem()">حفظ</button>${ui.edit?'<button class="btn sec" onclick="ui={};render()">إلغاء التعديل</button>':''}</div></div>
+  <div class="card"><input placeholder="🔎 بحث بالرمز أو التعيين ثم Enter" value="${esc(ui.q||'')}" onchange="ui.q=this.value;render()" aria-label="بحث">
+  <div class="row"></div>${table(['الرمز','رقم الجرد','التعيين','الصنف','الطبيعة','الوحدة','العدد (الكمية)','متوسط السعر','إجراءات'],S.items.filter(i=>(i.code+' '+i.name).toLowerCase().includes(q)).map(i=>[esc(i.code),esc(i.invNo||'—'),esc(i.name),esc(i.cat),NATURE[i.nature],esc(i.unit),stockOf(i.id,L).q,money(stockOf(i.id,L).pmp),`<button class="btn sm sec" onclick="ui.edit='${i.id}';render()">تعديل</button> <button class="btn sm sec" onclick="go('cards');ui.item='${i.id}';render()">البطاقة</button>`]))}</div>`;
+};
+function saveItem(){
+  const name=val('i_name');if(!name)return toast('تعيين المادة إجباري',1);
+  const old=byId(S.items,ui.edit);let code=val('i_code');
+  if(!code){do{S.seq.item=(S.seq.item||0)+1;code='M'+String(S.seq.item).padStart(4,'0')}while(S.items.some(i=>i.code===code))}
+  if(S.items.some(i=>i.code===code&&i!==old))return toast('الرمز مستعمل',1);
+  const nat=val('i_nature'),invNo=val('i_inv');
+  if(invNo&&S.items.some(i=>i.invNo===invNo&&i!==old))return toast('رقم الجرد مستعمل لمادة أخرى',1);
+  const d={code,invNo,name,cat:val('i_cat'),nature:nat,unit:val('i_unit')||'وحدة',min:Math.max(0,+val('i_min')||0),shelf:val('i_loc')};
+  if(old)Object.assign(old,d);else S.items.push(Object.assign({id:uid()},d));
+  audit('مادة: '+name);save();ui={};render();toast('تم الحفظ');
+}
+
+V.parties=()=>`<h2>الموردون والمصالح المستفيدة</h2>
+<div class="card"><h3>مورد / جهة مصدر</h3><div class="grid">${fld('s_name','الاسم *')}${fld('s_rc','السجل التجاري')}${fld('s_nif','رقم التعريف الجبائي')}${fld('s_tel','الهاتف')}${fld('s_adr','العنوان')}</div><div class="row"><button class="btn" onclick="addParty('suppliers')">إضافة</button></div><br>
+${table(['الاسم','السجل التجاري','التعريف الجبائي','الهاتف','العنوان'],S.suppliers.map(s=>[esc(s.name),esc(s.rc),esc(s.nif),esc(s.tel),esc(s.adr)]))}</div>
+<div class="card"><h3>مصلحة / ورشة / قسم</h3><div class="grid">${fld('d_name','التسمية *')}${fld('d_head','المسؤول')}</div><div class="row"><button class="btn" onclick="addParty('services')">إضافة</button></div><br>
+${table(['التسمية','المسؤول'],S.services.map(s=>[esc(s.name),esc(s.head)]))}</div>`;
+function addParty(k){
+  const sp=k==='suppliers',name=val(sp?'s_name':'d_name');
+  if(!name)return toast('الاسم إجباري',1);
+  if(name===STORE||S[k].some(x=>x.name===name))return toast('الاسم موجود أو محجوز',1);
+  S[k].push(sp?{id:uid(),name,rc:val('s_rc'),nif:val('s_nif'),tel:val('s_tel'),adr:val('s_adr')}:{id:uid(),name,head:val('d_head')});
+  save();render();toast('تمت الإضافة');
+}
+
+/* ---------- الوصولات ---------- */
+const vType=v=>v.strike?'تشطيب من الجرد':v.adj?'تسوية جرد':v.kind==='in'?ENTRY_T[v.type]:'تسليم';
+const vTotal=v=>v.lines.reduce((a,l)=>a+l.qty*(l.price||0),0);
+const vParty=v=>[v.supplier,v.service].filter(Boolean).join(' / ')||'—';
+function vTable(list){return table(['الرقم','التاريخ','النوع','المورد / المصلحة','القيمة (دج)','الحالة',''],list.map(v=>[esc(v.no),v.date,vType(v),esc(vParty(v)),money(vTotal(v)),v.cancel?`<span class="tag r">ملغى: ${esc(v.cancel.reason)}</span>`:'<span class="tag">مسجّل</span>',`<button class="btn sm sec" onclick="printVoucher('${v.id}')">طباعة</button> ${!v.cancel&&!v.strike?`<button class="btn sm red" onclick="askCancel('${v.id}')">إلغاء</button>`:''}`]))}
+function askCancel(id){const r=prompt('سبب الإلغاء (يبقى الوصل محفوظاً بصفته ملغى):');if(r===null)return;const e=cancelVoucher(id,r.trim());if(e)return toast(e,1);render();toast('أُلغي الوصل')}
+function vForm(kind){
+  if(!draft)draft={kind,date:today(),type:'buy',supplier:'',service:'',ref:'',receiver:'',commission:'',note:'',lines:[{item:'',qty:'',price:'',desc:''}]};
+  const d=draft,L=ledger(),isIn=kind==='in';
+  const bind=(k,l,t='text')=>fld('v_'+k,l,t,d[k],`onchange="draft['${k}']=this.value"`);
+  const sup=opt(S.suppliers.map(s=>[s.name,s.name]),d.supplier,'— اختر —'),srv=opt(S.services.map(s=>[s.name,s.name]),d.service,'— اختر —');
+  const head=isIn?`${bind('date','التاريخ *','date')}${sel('v_type','نوع الدخول',opt(Object.entries(ENTRY_T).filter(x=>x[0]!=='adj'),d.type),'onchange="draft.type=this.value;render()"')}
+    ${d.type==='back'?sel('v_service','المصلحة المُرجِعة *',srv,'onchange="draft.service=this.value"'):sel('v_supplier','المورد / الجهة المصدر *',sup,'onchange="draft.supplier=this.value"')}
+    ${bind('ref','مراجع الفاتورة / سند الطلب / المقرر'+(d.type==='buy'?' *':''))}${bind('delivery','رقم وصل تسليم المورد')}${bind('commission','لجنة / أعوان الاستلام')}`
+   :`${bind('date','التاريخ *','date')}${sel('v_service','المصلحة المستفيدة *',srv,'onchange="draft.service=this.value"')}${bind('receiver','اسم المستلم وصفته *')}${bind('ref','مرجع طلب التموين الداخلي')}`;
+  const rows=d.lines.map((l,i)=>{const s=l.item?stockOf(l.item,L):null;return [
+    `<select aria-label="المادة" onchange="draft.lines[${i}].item=this.value;render()">${opt(S.items.map(x=>[x.id,x.code+' — '+x.name]),l.item,'— اختر المادة —')}</select>`+(s?`<small class="mu">العدد: ${s.q} ${esc(byId(S.items,l.item).unit)}</small>`:''),
+    `<input aria-label="الكمية" type="number" min="0" step="any" value="${esc(l.qty)}" onchange="draft.lines[${i}].qty=this.value">`,
+    isIn?(d.type==='back'?'<span class="mu">متوسط السعر تلقائياً</span>':`<input aria-label="سعر الوحدة" type="number" min="0" step="0.01" value="${esc(l.price)}" onchange="draft.lines[${i}].price=this.value">`):money(s?s.pmp:0),
+    isIn?`<input aria-label="المواصفات" placeholder="الماركة، الرقم التسلسلي، المواصفات" value="${esc(l.desc)}" onchange="draft.lines[${i}].desc=this.value">`:`<input aria-label="ملاحظة" value="${esc(l.desc)}" onchange="draft.lines[${i}].desc=this.value">`,
+    `<button class="btn sm red" onclick="draft.lines.splice(${i},1);render()" aria-label="حذف السطر">✕</button>`]});
+  return `<div class="card"><h3>وصل ${isIn?'دخول':'خروج'} جديد</h3><div class="grid">${head}${bind('note','ملاحظات')}</div><div class="row"></div>
+  ${table(['المادة','الكمية',isIn?'سعر الوحدة TTC (دج)':'متوسط السعر (دج)',isIn?'المواصفات':'ملاحظة',''],rows)}
+  <div class="row"><button class="btn sec" onclick="draft.lines.push({item:'',qty:'',price:'',desc:''});render()">＋ سطر</button><button class="btn" onclick="submitVoucher()">✔ تسجيل الوصل</button></div></div>`;
+}
+function submitVoucher(){
+  const d=JSON.parse(JSON.stringify(draft));
+  d.lines.forEach(l=>{l.qty=r3(+l.qty);l.price=r2(+l.price)});
+  if(d.kind==='out'){delete d.type;d.supplier=''}else if(d.type==='back')d.supplier='';else d.service='';
+  if(!confirm('تأكيد التسجيل؟ لا يُعدّل الوصل بعد تسجيله (يمكن إلغاؤه فقط).'))return;
+  const r=postVoucher(d);if(r.err)return toast(r.err,1);
+  draft=null;render();toast('سُجّل '+r.v.no);
+}
+V.in=()=>`<h2>وصولات الدخول</h2>${vForm('in')}<div class="card">${vTable(S.vouchers.filter(v=>v.kind==='in').reverse())}</div>`;
+V.out=()=>`<h2>وصولات الخروج</h2>${vForm('out')}<div class="card">${vTable(S.vouchers.filter(v=>v.kind==='out').reverse())}</div>`;
+
+/* ---------- بطاقة المخزون ---------- */
+const cardRows=id=>(ledger().cards[id]||[]).map(c=>[c.date,esc(c.v.no),esc(vType(c.v)+' — '+vParty(c.v)),c.qin||'',c.qout||'',c.bal,money(c.price),money(c.balVal)]);
+const CARD_H=['التاريخ','رقم السند','البيان','الدخول','الخروج','الباقي','سعر الوحدة','قيمة الرصيد'];
+V.cards=()=>{const i=byId(S.items,ui.item);return `<h2>بطاقات المخزون</h2><div class="card">${sel('c_item','المادة',opt(S.items.map(x=>[x.id,x.code+' — '+x.name]),ui.item,'— اختر المادة —'),'onchange="ui.item=this.value;render()"')}</div>${i?`<div class="card"><h3>${esc(i.name)} — ${esc(i.unit)}${i.invNo?' — رقم الجرد: '+esc(i.invNo):''}</h3>${table(CARD_H,cardRows(i.id))}<div class="row"><button class="btn" onclick="printCard('${i.id}')">🖨️ طباعة البطاقة</button></div></div>`:''}`};
+
+/* ---------- سجل الجرد ---------- */
+const STAT={ok:'<span class="tag">في الخدمة</span>',reform:'<span class="tag a">مقترح للإصلاح (الإسقاط)</span>',off:'<span class="tag r">مشطّب</span>',void:'<span class="tag r">قيد ملغى</span>'};
+function invList(){const q=(ui.q||'').toLowerCase();return S.units.filter(u=>u.book===(ui.tab==='book')&&[u.no,byId(S.items,u.item).name,last(u).loc,u.desc].join(' ').toLowerCase().includes(q))}
+function invRow(u){const h=last(u),v=byId(S.vouchers,u.voucher);return [esc(u.no),u.date,esc(byId(S.items,u.item).name)+(u.desc?`<br><small>${esc(u.desc)}</small>`:''),esc((v?.supplier||'')+' — '+(v?.no||'')),money(u.value),esc(h.loc),STAT[h.status],esc(u.hist.slice(1).map(x=>x.date+': '+x.note).join(' ؛ '))]}
+const INV_H=['رقم الجرد','تاريخ القيد','التعيين والمواصفات','المصدر والسند','القيمة (دج)','مكان التواجد','الوضعية','الملاحظات'];
+V.inv=()=>{
+  const list=invList(),u=byId(S.units,ui.unit);
+  return `<h2>سجل جرد المنقولات</h2><div class="card"><div class="row" style="margin-top:0"><button class="btn ${ui.tab!=='book'?'':'sec'}" onclick="ui={tab:''};render()">السجل العام</button><button class="btn ${ui.tab==='book'?'':'sec'}" onclick="ui={tab:'book'};render()">السجل الخاص بالكتب</button><button class="btn sec" onclick="printInv()">🖨️ طباعة</button><button class="btn sec" onclick="csvInv()">تصدير CSV</button></div>
+  <div class="row"><input aria-label="بحث" placeholder="🔎 رقم الجرد، التعيين، المكان… ثم Enter" value="${esc(ui.q||'')}" onchange="ui.q=this.value;render()"></div></div>
+  ${u?`<div class="card"><h3>عملية على العنصر ${esc(u.no)}</h3><div class="grid">${sel('u_act','العملية',opt([['move','تغيير مكان التخصيص'],['reform','اقتراح للإصلاح (غير صالح)'],['off','شطب من الجرد']],'move'))}${sel('u_loc','المكان الجديد (للتخصيص)',opt(S.services.map(s=>[s.name,s.name]),'','—'))}${sel('u_cause','سبب الشطب',opt(['ضياع','إتلاف','سرقة','إسقاط وتسليم لإدارة أملاك الدولة','إسقاط وفق الإجراءات التنظيمية'].map(x=>[x,x])))}${fld('u_pv','مرجع المحضر / المقرر *')}${fld('u_date','التاريخ','date',today())}</div>
+  <div class="row"><button class="btn" onclick="unitAction('${u.id}')">تنفيذ</button><button class="btn sec" onclick="ui.unit=null;render()">إغلاق</button></div></div>`:''}
+  <div class="card">${table([...INV_H,''],list.map(u=>[...invRow(u),['ok','reform'].includes(last(u).status)?`<button class="btn sm sec" onclick="ui.unit='${u.id}';render()">عملية</button>`:'']))}</div>`;
+};
+function unitAction(id){
+  const u=byId(S.units,id),act=val('u_act'),pv=val('u_pv'),date=val('u_date'),loc=val('u_loc');
+  if(!pv)return toast('مرجع المحضر / المقرر إجباري',1);
+  if(act==='off'){if(!confirm('تأكيد الشطب النهائي؟'))return;const e=strikeUnit(id,val('u_cause'),pv,date);if(e)return toast(e,1)}
+  else{
+    if(!date||date>today()||date<last(u).date)return toast('تاريخ غير صالح',1);
+    if(act==='move'){
+      if(!loc)return toast('اختر المكان الجديد',1);
+      if(last(u).loc===STORE)return toast('العنصر في المخزن: سلّمه بوصل خروج',1);
+      if(last(u).status!=='ok')return toast('العنصر غير صالح للتخصيص',1);
+      /* التحويل بين المصالح لا يغيّر رصيد المخزن */
+      u.hist.push({ref:'move',date,loc,status:'ok',note:'تحويل من '+last(u).loc+' — '+pv});
+    }else u.hist.push({ref:'reform',date,loc:last(u).loc,status:'reform',note:'اقتراح للإصلاح — '+pv});
+    audit(act+' '+u.no);save();
+  }
+  ui.unit=null;render();toast('تم تنفيذ العملية');
+}
+
+/* ---------- الجرد المادي ---------- */
+const CT={annual:'الجرد السنوي (نهاية السنة)',handover:'جرد تسليم واستلام المهام',create:'جرد عند إعداد أو إعادة تأسيس السجل',spot:'مراقبة فجائية'};
+V.count=()=>{
+  const L=ledger();if(!ui.c)ui.c={type:'annual',date:today(),team:'',outgoing:'',incoming:'',real:{},found:{}};const c=ui.c;
+  const f=(k,l,t='text')=>fld('k_'+k,l,t,c[k],`onchange="ui.c['${k}']=this.value"`);
+  const units=S.units.filter(u=>['ok','reform'].includes(last(u).status));
+  return `<h2>الجرد المادي والمقابلة (Récolement)</h2><div class="card"><div class="grid">${sel('k_type','نوع العملية',opt(Object.entries(CT),c.type),'onchange="ui.c.type=this.value;render()"')}${f('date','التاريخ','date')}${f('team','أعضاء لجنة الجرد')}${c.type==='handover'?f('outgoing','العون المغادر')+f('incoming','العون المستلم'):''}</div></div>
+  <div class="card"><h3>أولاً: مواد المخزن — أدخل الكمية الموجودة فعلياً</h3>${table(['الرمز','التعيين','العدد الدفتري','الكمية الفعلية'],S.items.map(i=>[esc(i.code),esc(i.name),stockOf(i.id,L).q,`<input aria-label="الكمية الفعلية" type="number" min="0" step="any" value="${esc(c.real[i.id]??'')}" onchange="ui.c.real['${i.id}']=this.value">`]))}</div>
+  <div class="card"><h3>ثانياً: العناصر المجرودة — تحقق من وجودها</h3>${table(['رقم الجرد','التعيين','المكان','نتيجة المعاينة'],units.map(u=>[esc(u.no),esc(byId(S.items,u.item).name),esc(last(u).loc),`<select aria-label="المعاينة" onchange="ui.c.found['${u.id}']=this.value">${opt([['','لم تتم المعاينة'],['yes','موجود'],['no','غير موجود']],c.found[u.id]||'')}</select>`]))}
+  <div class="row"><button class="btn" onclick="saveCount()">حفظ محضر الجرد</button></div></div>
+  <div class="card"><h3>المحاضر المحفوظة</h3><p class="mu">الفوارق لا تُصحَّح آلياً. بعد اعتماد المحضر يمكن تسوية مواد الاستهلاك. أما فقدان عنصر مجرود فيعالَج بمحضر خاص ثم شطب من سجل الجرد.</p>${table(['الرقم','التاريخ','النوع','فوارق المخزن','عناصر غير موجودة',''],S.counts.slice().reverse().map(k=>[esc(k.no),k.date,CT[k.type],k.stock.filter(x=>x.real!==x.theo).length,k.units.filter(x=>x.found==='no').length,`<button class="btn sm sec" onclick="printCount('${k.id}')">طباعة</button> ${!k.adjusted&&k.stock.some(adjustable)?`<button class="btn sm" onclick="adjust('${k.id}')">تسوية المستهلكات</button>`:''}`]))}</div>`;
+};
+const adjustable=x=>x.real!==x.theo&&byId(S.items,x.item).nature==='cons';
+function saveCount(){
+  const c=ui.c,L=ledger();
+  if(!c.date||c.date>today())return toast('تاريخ غير صالح',1);
+  if(c.type==='handover'&&(!c.outgoing||!c.incoming))return toast('أدخل العون المغادر والمستلم',1);
+  if(S.items.some(i=>(c.real[i.id]??'')===''||+c.real[i.id]<0))return toast('أدخل الكمية الفعلية لكل المواد (0 إن لم توجد)',1);
+  const units=S.units.filter(u=>['ok','reform'].includes(last(u).status));
+  if(units.some(u=>!c.found[u.id]))return toast('أكمل معاينة كل العناصر المجرودة',1);
+  if(!S.items.length)return toast('لا توجد مواد',1);
+  S.counts.push({id:uid(),no:nextNo('م.ج',c.date),type:c.type,date:c.date,team:c.team,outgoing:c.outgoing,incoming:c.incoming,stock:S.items.map(i=>({item:i.id,theo:stockOf(i.id,L).q,real:r3(+c.real[i.id]),pmp:r2(stockOf(i.id,L).pmp)})),units:units.map(u=>({id:u.id,loc:last(u).loc,found:c.found[u.id]}))});
+  audit('محضر جرد');save();ui={};render();toast('حُفظ المحضر');
+}
+function adjust(id){
+  const k=byId(S.counts,id),ref=prompt('مرجع قرار اعتماد المحضر والإذن بالتسوية:');if(!ref||!ref.trim())return;
+  const L=ledger(),list=k.stock.filter(adjustable);
+  if(list.some(x=>stockOf(x.item,L).q!==x.theo))return toast('تغيّر العدد منذ الجرد: أعد إنجاز محضر جديد',1);
+  if(list.some(x=>x.real>x.theo&&!(x.pmp>0)))return toast('زيادة بلا سعر مرجعي: سجّلها بوصل دخول بقيمة تقديرية',1);
+  const e=checkDate(today());if(e)return toast(e,1);
+  for(const kind of ['in','out']){
+    const lines=list.filter(x=>kind==='in'?x.real>x.theo:x.real<x.theo).map(x=>({item:x.item,qty:r3(Math.abs(x.real-x.theo)),price:x.pmp,desc:''}));
+    if(lines.length){const r=postVoucher({kind,adj:true,type:kind==='in'?'adj':undefined,date:today(),ref:k.no+' — '+ref.trim(),lines});if(r.err)return toast(r.err,1)}
+  }
+  k.adjusted=true;save();render();toast('تمت التسوية');
+}
+
+/* ---------- التقارير ---------- */
+function stateRows(){const L=ledger();return S.items.map(i=>{const s=stockOf(i.id,L);return[i.code,i.name,i.cat,i.unit,s.q,r2(s.pmp),r2(s.val)]})}
+const STATE_H=['الرمز','التعيين','الصنف','الوحدة','العدد (الكمية)','متوسط السعر','القيمة'];
+function consRows(a,b){const m={};S.vouchers.filter(v=>!v.cancel&&!v.adj&&!v.strike&&(v.kind==='out'||v.type==='back')&&v.date>=a&&v.date<=b).forEach(v=>v.lines.forEach(l=>{const k=v.service+'|'+l.item,s=v.kind==='out'?1:-1;(m[k]=m[k]||{s:v.service,i:l.item,q:0,v:0}).q+=s*l.qty;m[k].v+=s*l.qty*l.price}));return Object.values(m).sort((x,y)=>x.s.localeCompare(y.s)).map(x=>[x.s,byId(S.items,x.i).name,r3(x.q),r2(x.v)])}
+const CONS_H=['المصلحة','المادة','صافي الكمية','القيمة'];
+V.reports=()=>{ui.a=ui.a||today().slice(0,4)+'-01-01';ui.b=ui.b||today();const cr=consRows(ui.a,ui.b),sr=stateRows();const e=r=>r.map(x=>x.map(esc));
+return `<h2>التقارير</h2><div class="card"><h3>وضعية المخزون الحالية</h3>${table(STATE_H,e(sr))}<div class="row"><button class="btn" onclick="printReport('state')">🖨️ طباعة</button><button class="btn sec" onclick="csv('stock.csv',STATE_H,stateRows())">CSV</button></div></div>
+<div class="card"><h3>الاستهلاك حسب المصلحة</h3><div class="grid">${fld('r_a','من','date',ui.a,'onchange="ui.a=this.value;render()"')}${fld('r_b','إلى','date',ui.b,'onchange="ui.b=this.value;render()"')}</div><br>${table(CONS_H,e(cr))}<div class="row"><button class="btn" onclick="printReport('cons')">🖨️ طباعة</button><button class="btn sec" onclick="csv('consumption.csv',CONS_H,consRows(ui.a,ui.b))">CSV</button></div></div>
+<div class="card"><h3>سجل العمليات (آخر 100)</h3>${table(['التوقيت','العملية'],S.log.slice(-100).reverse().map(l=>[esc(new Date(l.at).toLocaleString('fr-DZ')),esc(l.t)]))}</div>`};
+
+/* ---------- المرجع القانوني ---------- */
+V.law=()=>`<h2>المرجع القانوني</h2><div class="note">هذا البرنامج أداة مساعدة وليس برنامجاً معتمداً رسمياً. السجلات الرسمية المؤشَّرة تبقى هي المرجع. راجع النصوص في الجريدة الرسمية وأي تعليمات خاصة بقطاعك.</div>
+<div class="card"><h3>النصوص</h3>${table(['النص','موضوعه'],[
+['القانون 90-30 المؤرخ في 1 ديسمبر 1990، المعدل والمتمم (لا سيما بالقانون 08-14)','الأملاك الوطنية'],
+['المرسوم التنفيذي 91-455 المؤرخ في 23 نوفمبر 1991','جرد الأملاك الوطنية'],
+['القرار المؤرخ في 21 جويلية 1987','المنوال النموذجي لسجل جرد المنقولات'],
+['القرار المؤرخ في 1 فبراير 1992، المعدل بقرار 23 جويلية 2020 (ج.ر 49/2020)','حد قيمة الوحدة للتسجيل في الجرد: 3000 دج'],
+['التعليمة الوزارية 1089 المؤرخة في 1 ديسمبر 1992','جرد منقولات الإدارات والمنشآت العمومية للدولة'],
+['المرسوم التنفيذي 12-427 المؤرخ في 16 ديسمبر 2012','إدارة وتسيير الأملاك العمومية والخاصة للدولة'],
+['المرسوم التنفيذي 14-140 المؤرخ في 20 أبريل 2014','القانون الأساسي النموذجي لمراكز التكوين المهني والتمهين'],
+['القانون 23-07 المؤرخ في 21 يونيو 2023','المحاسبة العمومية والتسيير المالي'],
+['القانون 23-12 المؤرخ في 5 غشت 2023 ونصوصه التطبيقية','الصفقات العمومية (الاقتناء)']])}</div>
+<div class="card"><h3>كيف يطبّق البرنامج المرسوم 91-455 (ملخص بصياغة مبسطة)</h3>${table(['المادة','القاعدة','في البرنامج'],[
+['17','الجرد يتتبع القيد والحركة والإسقاط والإتلاف والفقدان، وله حجية في الرقابة','لا حذف للوصولات أو العناصر، مع سجل للعمليات'],
+['18','مسؤولية شخصية ومباشرة للأعوان المكلفين بالوسائل','أسماء وتوقيعات المسؤولين على الوثائق'],
+['20 و21','يُستثنى المستهلك بالاستعمال الأول، وغير المستهلك الذي لا تتجاوز قيمة وحدته الحد','تصنيف آلي حسب الطبيعة والسعر'],
+['22','سجل جرد وفق المنوال النموذجي','سجل رقمي مساعد: انقل بياناته إلى المنوال الرسمي'],
+['23','سجل خاص للكتب','تبويب مستقل بترقيم مستقل'],
+['24','رقم مستقل ووصف دقيق ووسم كل عنصر','رقم فريد لا يعاد استعماله: اكتبه على العنصر'],
+['25 و26','الشطب عند الإتلاف أو الضياع أو السرقة أو عدم الصلاحية، مع محضر','مرجع المحضر إجباري ويبقى السطر ظاهراً'],
+['27 و28','المقابلة عند إعداد الجرد، ونهاية كل سنة، وعند تغيير العون المسؤول، مع تأشيرة السلم الإداري','محاضر جرد قابلة للطباعة'] ])}
+<p class="mu">وصولات الدخول والخروج وبطاقات المخزون والتكلفة الوسطية المرجحة هي أدوات تسيير اعتمدها البرنامج، وليست مستمدة من مواد المرسوم 91-455. تأكد من مطابقتها للنماذج المعتمدة في مؤسستك.</p></div>`;
+
+/* ---------- الإعدادات والحفظ ---------- */
+V.settings=()=>{const s=S.set;return `<h2>الإعدادات والحفظ</h2><div class="card"><div class="grid">${fld('g_ministry','الوزارة الوصية (تحقق من التسمية الحالية)','text',s.ministry)}${fld('g_wilaya','الولاية','text',s.wilaya)}${fld('g_center','اسم المركز','text',s.center)}${fld('g_director','المدير','text',s.director)}${fld('g_finance','المقتصد / مسؤول المصلحة المالية والوسائل','text',s.finance)}${fld('g_keeper','أمين المخزن','text',s.keeper)}${fld('g_threshold','حد التسجيل في الجرد (دج)','number',s.threshold,'min="0"')}</div><div class="row"><button class="btn" onclick="saveSet()">حفظ</button></div></div>
+<div class="card"><h3>البيانات</h3><p>تُحفظ البيانات في هذا المتصفح وعلى هذا الجهاز فقط. خذ نسخة احتياطية دورياً واحفظها خارج الجهاز. آخر نسخة: ${S.lastBackup?esc(new Date(S.lastBackup).toLocaleString('fr-DZ')):'لا توجد'}</p>
+<div class="row"><button class="btn" onclick="backup()">💾 تنزيل نسخة احتياطية</button><label class="btn sec" style="color:inherit">📂 استرجاع نسخة<input type="file" accept=".json" onchange="restore(this)" style="display:none"></label>${!S.items.length&&!S.vouchers.length?'<button class="btn sec" onclick="demo()">تحميل بيانات تجريبية</button>':''}<button class="btn red" onclick="wipe()">مسح كل البيانات</button></div></div>`};
+function saveSet(){for(const k of ['ministry','wilaya','center','director','finance','keeper'])S.set[k]=val('g_'+k);const t=+val('g_threshold');if(t>=0&&val('g_threshold')!=='')S.set.threshold=t;audit('تعديل الإعدادات');save();render();toast('تم الحفظ')}
+function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function backup(){S.lastBackup=new Date().toISOString();save();download('makhzan-'+today()+'.json',JSON.stringify(S),'application/json')}
+/* التحقق من الملف المسترجع: المعرفات تدخل في أزرار الصفحة فيجب أن تكون سليمة */
+function validData(d){
+  if(!d||d.v!==1||!d.set||!['items','suppliers','services','vouchers','units','counts','log'].every(k=>Array.isArray(d[k])))return false;
+  const ok=x=>typeof x==='string'&&/^[a-z0-9]+$/i.test(x);
+  return ['items','vouchers','units','counts'].every(k=>d[k].every(x=>x&&ok(x.id)))&&d.items.every(i=>NATURE[i.nature])&&d.vouchers.every(v=>Array.isArray(v.lines)&&/^\d{4}-\d\d-\d\d$/.test(v.date)&&v.lines.every(l=>ok(l.item)&&typeof l.qty==='number'))&&d.units.every(u=>Array.isArray(u.hist)&&u.hist.length&&typeof u.value==='number')&&d.counts.every(c=>CT[c.type]&&/^\d{4}-\d\d-\d\d$/.test(c.date)&&c.stock.every(x=>typeof x.theo==='number'&&typeof x.real==='number'))&&d.items.every(i=>typeof i.min==='number')&&typeof d.set.threshold==='number'&&d.units.every(u=>/^\d{4}-\d\d-\d\d$/.test(u.date));
+}
+function restore(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!validData(d))throw 0;if(!confirm('ستُستبدل كل البيانات الحالية. متابعة؟'))return;S=Object.assign(blank(),d);save();go('dash');toast('تم الاسترجاع')}catch(e){toast('ملف غير صالح',1)}};r.readAsText(f)}
+function wipe(){if(prompt('لمسح كل البيانات نهائياً اكتب: مسح')!=='مسح')return;S=blank();save();go('dash')}
+function demo(){
+  S.set.center=S.set.center||'مركز تجريبي';
+  S.suppliers.push({id:uid(),name:'مورد تجريبي',rc:'',nif:'',tel:'',adr:''});
+  S.services.push({id:uid(),name:'ورشة الإعلام الآلي',head:''},{id:uid(),name:'الإدارة',head:''});
+  const add=(code,name,cat,nature,unit,min)=>{const i={id:uid(),code,name,cat,nature,unit,min,shelf:''};S.items.push(i);return i.id};
+  const a=add('T001','ورق A4 (تجريبي)','لوازم المكتب','cons','رزمة',10),b=add('T002','حاسوب مكتبي (تجريبي)','عتاد الإعلام الآلي','dur','وحدة',0),c=add('T003','فأرة (تجريبي)','عتاد الإعلام الآلي','dur','وحدة',5);
+  postVoucher({kind:'in',type:'buy',date:today(),supplier:'مورد تجريبي',ref:'فاتورة تجريبية',lines:[{item:a,qty:50,price:650},{item:b,qty:3,price:85000},{item:c,qty:10,price:900}]});
+  postVoucher({kind:'out',date:today(),service:'ورشة الإعلام الآلي',receiver:'أستاذ (تجريبي)',lines:[{item:b,qty:2},{item:a,qty:5},{item:c,qty:6}]});
+  go('dash');toast('حُمّلت بيانات تجريبية — امسحها قبل الاستعمال الفعلي');
+}
+
+/* ---------- CSV ---------- */
+function csvText(h,rows){const c=x=>{let s=String(x??'');if(typeof x==='string'&&/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};return'\ufeff'+[h,...rows].map(r=>r.map(c).join(';')).join('\r\n')}
+function csv(n,h,rows){download(n,csvText(h,rows),'text/csv;charset=utf-8')}
+function csvInv(){csv('inventory.csv',INV_H,invList().map(u=>{const h=last(u),v=byId(S.vouchers,u.voucher);return[u.no,u.date,byId(S.items,u.item).name+' '+u.desc,(v?.supplier||'')+' '+(v?.no||''),u.value,h.loc,{ok:'في الخدمة',reform:'مقترح للإصلاح',off:'مشطب',void:'ملغى'}[h.status],u.hist.slice(1).map(x=>x.date+': '+x.note).join(' ؛ ')]}))}
+
+/* ---------- الطباعة ---------- */
+function doc(title,meta,body,signs){
+  const s=S.set;
+  $('#print').innerHTML=`<div class="ph">الجمهورية الجزائرية الديمقراطية الشعبية<br>${esc(s.ministry)}</div><div class="pm"><div>مديرية التكوين المهني لولاية: ${esc(s.wilaya||'........')}<br>${esc(s.center||'مركز التكوين المهني والتمهين ........')}</div><div>السنة المالية: ${today().slice(0,4)}<br>تاريخ الطبع: ${today()}</div></div><div class="pt">${title}</div><div class="grid">${meta.filter(m=>m[1]).map(m=>`<div><b>${m[0]}:</b> ${esc(m[1])}</div>`).join('')}</div><br>${body}<div class="sign">${signs.map(([t,n])=>`<div><b>${t}</b><br>${esc(n||'')}</div>`).join('')}</div>`;
+  window.print();
+}
+const SG=()=>[['أمين المخزن',S.set.keeper],['المقتصد / مسؤول الوسائل',S.set.finance],['المدير',S.set.director]];
+function printVoucher(id){
+  const v=byId(S.vouchers,id),isIn=v.kind==='in';
+  const body=table(['#','الرمز','التعيين','الوحدة','الكمية','سعر الوحدة (دج)','المبلغ (دج)','أرقام الجرد / ملاحظة'],v.lines.map((l,i)=>{const it=byId(S.items,l.item);return[i+1,esc(it.code),esc(it.name),esc(it.unit),l.qty,money(l.price),money(l.qty*(l.price||0)),esc([(l.unitIds||[]).map(u=>byId(S.units,u).no).join('، '),l.desc].filter(Boolean).join(' — '))]}))+`<p><b>المجموع: ${money(vTotal(v))} دج</b></p>`+(v.cancel?`<h2>وصل ملغى — ${esc(v.cancel.date)} — ${esc(v.cancel.reason)}</h2>`:'');
+  doc(`وصل ${isIn?'دخول':'خروج'} رقم ${esc(v.no)}`,[['التاريخ',v.date],['النوع',vType(v)],['المورد / المصدر',v.supplier],['المصلحة',v.service],['المستلم',v.receiver],['المراجع',v.ref],['وصل تسليم المورد',v.delivery],['لجنة الاستلام',v.commission],['ملاحظات',v.note]],body,isIn||v.adj||v.strike?SG():[['المستلم',v.receiver],...SG().slice(0,2),['المدير',S.set.director]]);
+}
+function printCard(id){const i=byId(S.items,id);doc('بطاقة المخزون',[['الرمز',i.code],['رقم الجرد',i.invNo],['التعيين',i.name],['الوحدة',i.unit],['موقع التخزين',i.shelf]],table(CARD_H,cardRows(id)),SG().slice(0,2))}
+function printInv(){doc(ui.tab==='book'?'السجل الخاص بجرد الكتب':'سجل جرد المنقولات',[],table(INV_H,invList().map(invRow)),SG())}
+function printReport(k){const e=r=>r.map(x=>x.map(esc));if(k==='state')doc('وضعية المخزون',[['بتاريخ',today()]],table(STATE_H,e(stateRows())),SG());else doc('وضعية الاستهلاك حسب المصلحة',[['من',ui.a],['إلى',ui.b]],table(CONS_H,e(consRows(ui.a,ui.b))),SG())}
+function printCount(id){
+  const k=byId(S.counts,id);
+  const body='<h3>أولاً: مواد المخزن</h3>'+table(['الرمز','التعيين','الدفتري','الفعلي','الفارق','قيمة الفارق (دج)'],k.stock.map(x=>{const i=byId(S.items,x.item),d=r3(x.real-x.theo);return[esc(i.code),esc(i.name),x.theo,x.real,d,money(d*x.pmp)]}))+'<h3>ثانياً: العناصر المجرودة</h3>'+table(['رقم الجرد','التعيين','المكان','المعاينة'],k.units.map(x=>{const u=byId(S.units,x.id);return[esc(u.no),esc(byId(S.items,u.item).name),esc(x.loc),x.found==='yes'?'موجود':'غير موجود']}))+'<p><b>الملاحظات والتحفظات:</b> .......................................................................</p>';
+  doc('محضر الجرد المادي رقم '+esc(k.no),[['النوع',CT[k.type]],['التاريخ',k.date],['لجنة الجرد',k.team],['العون المغادر',k.outgoing],['العون المستلم',k.incoming]],body,k.type==='handover'?[['العون المغادر',k.outgoing],['العون المستلم',k.incoming],['تأشيرة المسؤول السلمي',S.set.director]]:[['أعضاء اللجنة',k.team],...SG()]);
+}
+render();
+</script>
+</body>
+</html>
